@@ -19,8 +19,9 @@ import asyncio
 import io
 import json
 import os
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from typing import Any
+from zoneinfo import ZoneInfo
 
 import functions_framework
 from dotenv import dotenv_values, load_dotenv
@@ -33,6 +34,8 @@ import apiclient
 load_dotenv()
 
 app = Flask(__name__)
+
+KCLS_TIMEZONE = ZoneInfo('America/Los_Angeles')
 
 
 def get_config() -> dict[str, str]:
@@ -131,7 +134,7 @@ async def view_checked_out(token: str) -> str | tuple[str, int]:
         abort(403)
 
     creds = get_creds(config)
-    today = date.today()
+    today = datetime.now(KCLS_TIMEZONE).date()
     soon_threshold = today + timedelta(days=7)
 
     tasks = [process_cred(cred, soon_threshold) for cred in creds]
