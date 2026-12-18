@@ -16,6 +16,7 @@ Environment Variables:
 """
 
 import asyncio
+import hmac
 import io
 import json
 import os
@@ -130,7 +131,9 @@ async def view_checked_out(token: str) -> str | tuple[str, int]:
         # Configuration error
         return 'Server misconfigured: APP_TOKEN missing', 500
 
-    if token.lower() != app_token.lower():
+    if not hmac.compare_digest(
+        token.lower().encode('utf-8'), app_token.lower().encode('utf-8')
+    ):
         abort(403)
 
     creds = get_creds(config)
