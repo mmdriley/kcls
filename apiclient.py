@@ -1,14 +1,9 @@
+import asyncio
 import dataclasses
-from datetime import date, datetime
+from datetime import date
 from typing import Self
 
 import httpx
-from bs4 import BeautifulSoup, Tag
-
-
-def must[T](v: T | None) -> T:
-    assert v is not None
-    return v
 
 
 @dataclasses.dataclass
@@ -19,13 +14,15 @@ class CheckedOutItem:
     due_date: date
 
 
-SESSIONS_URI = 'https://gateway.bibliocommons.com/v2/libraries/kcls/sessions'
+GATEWAY_BASE = 'https://gateway.bibliocommons.com/v2/libraries/kcls'
+CHECKOUTS_PAGE_SIZE = 100
 
 
 class KCLSClient:
     def __init__(self):
         self.session_id: str | None = None
         self.auth_token: str | None = None
+        self.account_id: int | None = None
         self.client = httpx.AsyncClient()
 
     async def aclose(self):
@@ -39,66 +36,105 @@ class KCLSClient:
 
     async def login(self, username: str, password: str):
         r = await self.client.post(
-            SESSIONS_URI,
+            f'{GATEWAY_BASE}/sessions',
             json={
                 'username': username,
                 'password': password,
             },
+            headers={'Accept': 'application/json'},
         )
         if r.status_code == 401:
             raise ValueError('Invalid credentials')  # prettier error for common case
         r.raise_for_status()
 
-        self.session_id = r.json()['auth']['sessionId']
-        self.auth_token = r.json()['auth']['authToken']
+        data = r.json()
+        auth = data['auth']
+        self.session_id = auth['sessionId']
+        self.auth_token = auth['authToken']
         assert self.session_id and self.auth_token
 
-        self.client.cookies.delete('session_id')
-        self.client.cookies.delete('bc_access_token')
-        self.client.cookies.set(
-            'session_id', self.session_id, domain='kcls.bibliocommons.com'
+        # BiblioCommons separates the logged-in user (`currentUserId`) from their
+        # borrowing account (`accountId`, required by `/checkouts`). A user's
+        # linked borrowing account IDs live in `entities.users[uid].accounts`;
+        # we take the primary (first) account. If that list is absent, fall back
+        # to the keys of `entities.accounts` (a `{account_id: {...}}` map).
+        entities = data['entities']
+        user = entities.get('users', {}).get(str(auth['currentUserId']), {})
+        account_ids = user.get('accounts') or list(entities['accounts'])
+        self.account_id = int(account_ids[0])
+
+        self.client.headers.update(
+            {
+                'X-Session-Id': self.session_id,
+                'X-Access-Token': self.auth_token,
+                'Accept': 'application/json',
+            }
         )
-        self.client.cookies.set(
-            'bc_access_token', self.auth_token, domain='kcls.bibliocommons.com'
+
+    async def get_checked_out_items(
+        self, page_size: int = CHECKOUTS_PAGE_SIZE
+    ) -> list[CheckedOutItem]:
+        assert self.session_id and self.auth_token and self.account_id is not None
+        account_id = self.account_id
+
+        async def get_page(page: int):
+            r = await self.client.get(
+                f'{GATEWAY_BASE}/checkouts',
+                params={
+                    'accountId': account_id,
+                    'page': page,
+                    'size': page_size,
+                    'locale': 'en-US',
+                },
+            )
+            r.raise_for_status()
+            return r.json()
+
+        first_page = await get_page(1)
+        total_pages = (
+            first_page.get('borrowing', {})
+            .get('checkouts', {})
+            .get('pagination', {})
+            .get('pages', 1)
         )
-
-    async def get_checked_out_items(self) -> list[CheckedOutItem]:
-        assert self.session_id and self.auth_token
-
-        r = await self.client.get(
-            'https://kcls.bibliocommons.com/v2/print/checkedout',
-        )
-        r.raise_for_status()
-
-        soup = BeautifulSoup(r.text, 'html.parser')
-        table = must(soup.select_one('div.cp-print-table table'))
-
-        def select_text(row: Tag, css: str) -> str:
-            return must(row.select_one(css)).text
+        pages = [first_page]
+        if total_pages > 1:
+            pages.extend(
+                await asyncio.gather(
+                    *(get_page(page) for page in range(2, total_pages + 1))
+                )
+            )
 
         items = []
-        for row in table.select('tbody tr'):
-            title = select_text(row, 'td.item-title .main-title')
-            sub_title = select_text(row, 'td.item-title .sub-title')
+        for page_data in pages:
+            entities = page_data.get('entities', {})
+            checkouts = entities.get('checkouts', {})
+            bibs = entities.get('bibs', {})
+            checkout_ids = (
+                page_data.get('borrowing', {}).get('checkouts', {}).get('items')
+            )
+            if checkout_ids is None:
+                checkout_ids = list(checkouts.keys())
 
-            if sub_title:
-                title = f'{title}: {sub_title}'
+            for cid in checkout_ids:
+                checkout = checkouts.get(cid)
+                if not checkout:
+                    continue
 
-            author = select_text(row, 'td.item-author')
-            barcode = select_text(row, 'td.item-callnumber p.barcode')
-            due = select_text(
-                row,
-                'td.item-status div.cp-checked-out-status-overview > div:nth-of-type(1) > span.field-value',
-            )  # e.g. Feb 07, 2026
-            due_date = datetime.strptime(due, '%b %d, %Y').date()
+                metadata_id = checkout.get('metadataId')
+                brief = (
+                    bibs.get(metadata_id, {}).get('briefInfo', {})
+                    if metadata_id
+                    else {}
+                )
+                title = brief.get('title') or checkout.get('bibTitle') or ''
+                if sub_title := brief.get('subtitle'):
+                    title = f'{title}: {sub_title}'
 
-            items.append(CheckedOutItem(title, author, barcode, due_date))
+                author = '; '.join(brief.get('authors') or [])
+                barcode = checkout.get('barcode') or ''
+                due_date = date.fromisoformat(checkout['dueDate'][:10])
 
-        # TODO: someday I will probably need to add pagination support.
-        # For the /v2/print/checkedout endpoint, it works with `?page=2` etc.
-        # This div below will say e.g. "Page 1 of 0" [sic], "Page 1 of 1", "Page 1 of 2", etc.
-        page_info = must(  # noqa: F841
-            soup.select_one('div.cp-checked-out-print-list div.page-info')
-        ).text
+                items.append(CheckedOutItem(title, author, barcode, due_date))
 
         return items
