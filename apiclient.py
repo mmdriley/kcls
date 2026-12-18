@@ -1,5 +1,6 @@
 import dataclasses
 from datetime import date, datetime
+from typing import Self
 
 import httpx
 from bs4 import BeautifulSoup, Tag
@@ -22,10 +23,19 @@ SESSIONS_URI = 'https://gateway.bibliocommons.com/v2/libraries/kcls/sessions'
 
 
 class KCLSClient:
-    def __init__(self, client: httpx.AsyncClient | None = None):
+    def __init__(self):
         self.session_id: str | None = None
         self.auth_token: str | None = None
-        self.client = client or httpx.AsyncClient()
+        self.client = httpx.AsyncClient()
+
+    async def aclose(self):
+        await self.client.aclose()
+
+    async def __aenter__(self) -> Self:
+        return self
+
+    async def __aexit__(self, *args: object):
+        await self.aclose()
 
     async def login(self, username: str, password: str):
         r = await self.client.post(
@@ -41,16 +51,22 @@ class KCLSClient:
 
         self.session_id = r.json()['auth']['sessionId']
         self.auth_token = r.json()['auth']['authToken']
+        assert self.session_id and self.auth_token
+
+        self.client.cookies.delete('session_id')
+        self.client.cookies.delete('bc_access_token')
+        self.client.cookies.set(
+            'session_id', self.session_id, domain='kcls.bibliocommons.com'
+        )
+        self.client.cookies.set(
+            'bc_access_token', self.auth_token, domain='kcls.bibliocommons.com'
+        )
 
     async def get_checked_out_items(self) -> list[CheckedOutItem]:
         assert self.session_id and self.auth_token
 
         r = await self.client.get(
             'https://kcls.bibliocommons.com/v2/print/checkedout',
-            cookies={
-                'session_id': self.session_id,
-                'bc_access_token': self.auth_token,
-            },
         )
         r.raise_for_status()
 

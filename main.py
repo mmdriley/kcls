@@ -23,7 +23,6 @@ from datetime import date, timedelta
 from typing import Any
 
 import functions_framework
-import httpx
 from dotenv import dotenv_values, load_dotenv
 from flask import Flask, Request, abort, render_template
 from flask.typing import ResponseReturnValue
@@ -73,13 +72,12 @@ def get_creds(config: dict[str, str]) -> list[dict[str, str]]:
 
 async def process_cred(
     cred: dict[str, str],
-    shared_client: httpx.AsyncClient,
     soon_threshold: date,
 ) -> dict[str, Any]:
     try:
-        client = apiclient.KCLSClient(client=shared_client)
-        await client.login(cred['username'], cred['password'])
-        items = await client.get_checked_out_items()
+        async with apiclient.KCLSClient() as client:
+            await client.login(cred['username'], cred['password'])
+            items = await client.get_checked_out_items()
 
         # Group by due date
         items.sort(key=lambda x: x.due_date)
@@ -136,9 +134,8 @@ async def view_checked_out(token: str) -> str | tuple[str, int]:
     today = date.today()
     soon_threshold = today + timedelta(days=7)
 
-    async with httpx.AsyncClient() as shared_client:
-        tasks = [process_cred(cred, shared_client, soon_threshold) for cred in creds]
-        all_data = await asyncio.gather(*tasks)
+    tasks = [process_cred(cred, soon_threshold) for cred in creds]
+    all_data = await asyncio.gather(*tasks)
 
     return render_template('index.html', accounts=all_data)
 
