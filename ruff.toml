@@ -1,5 +1,11 @@
+target-version = "py312"
+
 [format]
 quote-style = "single"
 
 [lint]
 extend-select = ["I"]
+ignore = [
+    # blind-except: Sometimes I want to log all exceptions.
+    "BLE001",
+]
