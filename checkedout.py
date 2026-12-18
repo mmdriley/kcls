@@ -7,7 +7,9 @@ import httpx
 import apiclient
 
 
-async def get_user_items(client, username, password):
+async def get_user_items(
+    client: httpx.AsyncClient, username: str, password: str
+) -> list[apiclient.CheckedOutItem]:
     kclsclient = apiclient.KCLSClient(client)
     await kclsclient.login(username, password)
     return await kclsclient.get_checked_out_items()
@@ -25,7 +27,10 @@ async def async_main():
         ]
 
     async with httpx.AsyncClient() as httpx_client:
-        async def one_user_items(username, password):
+
+        async def one_user_items(
+            username: str, password: str
+        ) -> list[apiclient.CheckedOutItem]:
             c = apiclient.KCLSClient(httpx_client)
             await c.login(username, password)
             return await c.get_checked_out_items()
@@ -36,7 +41,7 @@ async def async_main():
     for cred, r in zip(creds, results):
         print(f'# {cred.get("display_name", cred["username"])}')
 
-        if isinstance(r, Exception):
+        if isinstance(r, BaseException):
             print(str(r))
         else:
             for item in r:

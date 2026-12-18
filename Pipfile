@@ -5,15 +5,16 @@ name = "pypi"
 
 [packages]
 beautifulsoup4 = "*"
-gunicorn = "*"
-python-dotenv = "*"
-google-cloud-storage = "*"
-functions-framework = "*"
-httpx = "*"
 flask = {extras = ["async"], version = "*"}
+functions-framework = "*"
+google-cloud-storage = "*"
+gunicorn = "*"
+httpx = "*"
+python-dotenv = "*"
 
 [dev-packages]
 ruff = "*"
+ty = "*"
 
 [requires]
-python_version = "3"
+python_version = "3.12"

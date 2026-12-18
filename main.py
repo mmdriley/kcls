@@ -20,11 +20,13 @@ import io
 import json
 import os
 from datetime import date, timedelta
+from typing import Any
 
 import functions_framework
 import httpx
 from dotenv import dotenv_values, load_dotenv
-from flask import Flask, abort, render_template
+from flask import Flask, Request, abort, render_template
+from flask.typing import ResponseReturnValue
 from google.cloud import storage
 
 import apiclient
@@ -34,7 +36,7 @@ load_dotenv()
 app = Flask(__name__)
 
 
-def get_config():
+def get_config() -> dict[str, str]:
     """
     Retrieves configuration from GCS if KCLS_SECRETS_BUCKET is set,
     otherwise falls back to os.environ.
@@ -53,7 +55,8 @@ def get_config():
 
     return final_config
 
-def get_creds(config):
+
+def get_creds(config: dict[str, str]) -> list[dict[str, str]]:
     if 'KCLS_CREDS' in config:
         return json.loads(config['KCLS_CREDS'])
     # Fallback for local testing if KCLS_CREDS isn't set but individual env vars are
@@ -68,7 +71,11 @@ def get_creds(config):
     return []
 
 
-async def process_cred(cred, shared_client, soon_threshold):
+async def process_cred(
+    cred: dict[str, str],
+    shared_client: httpx.AsyncClient,
+    soon_threshold: date,
+) -> dict[str, Any]:
     try:
         client = apiclient.KCLSClient(client=shared_client)
         await client.login(cred['username'], cred['password'])
@@ -114,7 +121,7 @@ async def process_cred(cred, shared_client, soon_threshold):
 
 
 @app.route('/view/<token>')
-async def view_checked_out(token):
+async def view_checked_out(token: str) -> str | tuple[str, int]:
     config = get_config()
     app_token = config.get('APP_TOKEN')
 
@@ -137,12 +144,12 @@ async def view_checked_out(token):
 
 
 @app.route('/')
-def index():
+def index() -> tuple[str, int]:
     return 'Nothing here', 404
 
 
 @functions_framework.http
-def kcls_function(request):
+def kcls_function(request: Request) -> ResponseReturnValue:
     """
     HTTP Cloud Function that wraps the Flask application.
     """
@@ -161,4 +168,4 @@ def kcls_function(request):
 
 
 if __name__ == '__main__':
-    app.run(debug=True, host='0.0.0.0', port=int(os.environ.get('PORT', 8080)))
+    app.run(debug=True, host='0.0.0.0', port=int(os.environ.get('PORT', '8080')))

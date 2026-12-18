@@ -2,7 +2,7 @@ import dataclasses
 from datetime import date, datetime
 
 import httpx
-from bs4 import BeautifulSoup
+from bs4 import BeautifulSoup, Tag
 
 
 def must[T](v: T | None) -> T:
@@ -57,22 +57,22 @@ class KCLSClient:
         soup = BeautifulSoup(r.text, 'html.parser')
         table = must(soup.select_one('div.cp-print-table table'))
 
+        def select_text(row: Tag, css: str) -> str:
+            return must(row.select_one(css)).text
+
         items = []
         for row in table.select('tbody tr'):
-
-            def t(css: str):
-                return must(row.select_one(css)).text
-
-            title = t('td.item-title .main-title')
-            sub_title = t('td.item-title .sub-title')
+            title = select_text(row, 'td.item-title .main-title')
+            sub_title = select_text(row, 'td.item-title .sub-title')
 
             if sub_title:
                 title = f'{title}: {sub_title}'
 
-            author = t('td.item-author')
-            barcode = t('td.item-callnumber p.barcode')
-            due = t(
-                'td.item-status div.cp-checked-out-status-overview > div:nth-of-type(1) > span.field-value'
+            author = select_text(row, 'td.item-author')
+            barcode = select_text(row, 'td.item-callnumber p.barcode')
+            due = select_text(
+                row,
+                'td.item-status div.cp-checked-out-status-overview > div:nth-of-type(1) > span.field-value',
             )  # e.g. Feb 07, 2026
             due_date = datetime.strptime(due, '%b %d, %Y').date()
 
@@ -81,6 +81,8 @@ class KCLSClient:
         # TODO: someday I will probably need to add pagination support.
         # For the /v2/print/checkedout endpoint, it works with `?page=2` etc.
         # This div below will say e.g. "Page 1 of 0" [sic], "Page 1 of 1", "Page 1 of 2", etc.
-        page_info = must(soup.select_one('div.cp-checked-out-print-list div.page-info')).text
+        page_info = must(  # noqa: F841
+            soup.select_one('div.cp-checked-out-print-list div.page-info')
+        ).text
 
         return items
