@@ -1,7 +1,7 @@
 {
     "_meta": {
         "hash": {
-            "sha256": "63d663301202444d0be6bae8de0d2da60e0e706d02453a2d6971adbf5bf02291"
+            "sha256": "5099760fb0c025fd7b64e60356709931ae6cc146b8a131d196ec6014a4af27a3"
         },
         "pipfile-spec": 6,
         "requires": {
@@ -31,15 +31,6 @@
             ],
             "markers": "python_version >= '3.11'",
             "version": "==3.14.0"
-        },
-        "beautifulsoup4": {
-            "hashes": [
-                "sha256:288e3ca7d54b06f2ac191970bc275c1939cb46d450b255bf6718b04aa37ab4f7",
-                "sha256:d6f88de62e1d4e38ecb1077eb9724cd0eff29d2a08ca16a401e9b9e93f117cf9"
-            ],
-            "index": "pypi",
-            "markers": "python_full_version >= '3.7.0'",
-            "version": "==4.15.0"
         },
         "blinker": {
             "hashes": [
@@ -829,14 +820,6 @@
             ],
             "markers": "python_version >= '3.10'",
             "version": "==2.34.2"
-        },
-        "soupsieve": {
-            "hashes": [
-                "sha256:dc826c879da19a5f4bac5bc326dbf02972eaae9fb63da33737ffa176112e073e",
-                "sha256:ecf116ecab8a6e45683751760e7b0808a830695ee0323ccb297bb25cb2f40646"
-            ],
-            "markers": "python_full_version >= '3.11.5'",
-            "version": "==4.1.5"
         },
         "starlette": {
             "hashes": [

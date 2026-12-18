@@ -4,7 +4,6 @@ verify_ssl = true
 name = "pypi"
 
 [packages]
-beautifulsoup4 = "*"
 flask = {extras = ["async"], version = "*"}
 functions-framework = "*"
 google-cloud-storage = "*"
