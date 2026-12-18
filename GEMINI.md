@@ -2,8 +2,9 @@
 
 ## Workflow
 - Make small, self-contained commits for individual logical changes.
-- For multi-commit changes, push a feature branch and open a GitHub PR for commit-by-commit review and CI checks; single-commit changes can be reviewed directly in the Review pane.
-- Ask the user before pushing to `main` (pushes to `main` auto-deploy via `.github/workflows/deploy.yml`), unless the current task requires observing production behavior.
+- For multi-commit changes, push a feature branch and open a GitHub PR for commit-by-commit review and CI checks; once approved (e.g., LGTM / "push"), absorb follow-up review commits into a clean commit stack and land them on `origin/main` via rebase-merge (deleting the feature branch).
+- For single-commit changes, review directly in the Review pane and ask before pushing to `main`.
+- Pushes/merges to `main` auto-deploy via `.github/workflows/deploy.yml`, so wait for user approval before landing on `main` unless the current task requires observing production behavior.
 - Keep the app runnable and testable locally rather than coupling functionality solely to Cloud Functions.
 - This project should fit within the GCP free tier. For example, secrets are loaded from GCS rather than Secret Manager.
 
