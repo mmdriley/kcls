@@ -39,36 +39,19 @@ def get_config():
     Retrieves configuration from GCS if KCLS_SECRETS_BUCKET is set,
     otherwise falls back to os.environ.
     """
-    bucket_name = os.environ.get('KCLS_SECRETS_BUCKET')
-    config = {}
-
-    if bucket_name:
+    final_config = os.environ.copy()
+    if bucket_name := os.environ.get('KCLS_SECRETS_BUCKET'):
         try:
             client = storage.Client()
             bucket = client.bucket(bucket_name)
             blob = bucket.blob('.env')
             content = blob.download_as_text()
-            config = dotenv_values(stream=io.StringIO(content))
+            parsed = dotenv_values(stream=io.StringIO(content))
+            final_config.update({k: v for k, v in parsed.items() if v is not None})
         except Exception as e:
             print(f'Error loading secrets from GCS: {e}')
-            # Fallback or re-raise? For now, we might want to fall back to env
-            # or return empty config which will fail validations below.
-            pass
 
-    # Merge with os.environ, preferring GCS config if present (or vice-versa?)
-    # Usually GCS secrets > local env.
-    # But we need to handle cases where keys are missing in GCS.
-
-    # Let's treat 'config' as the primary source if bucket is set.
-    # If not set, use os.environ.
-
-        final_config = os.environ.copy()
-        if config:
-            # Filter out None values and ensure everything is a string
-            clean_config = {k: v for k, v in config.items() if v is not None}
-            final_config.update(clean_config)
-            
-        return final_config
+    return final_config
 
 def get_creds(config):
     if 'KCLS_CREDS' in config:
