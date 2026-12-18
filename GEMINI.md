@@ -1,13 +1,16 @@
 # Project: KCLS
 
 ## Workflow
-- Do not commit or push changes (pushes to `main` auto-deploy via `.github/workflows/deploy.yml`). Stage changes and ask the user to review them.
+- Make small, self-contained commits for individual logical changes.
+- For multi-commit changes, push a feature branch and open a GitHub PR for commit-by-commit review and CI checks; single-commit changes can be reviewed directly in the Review pane.
+- Ask the user before pushing to `main` (pushes to `main` auto-deploy via `.github/workflows/deploy.yml`), unless the current task requires observing production behavior.
 - Keep the app runnable and testable locally rather than coupling functionality solely to Cloud Functions.
+- This project should fit within the GCP free tier. For example, secrets are loaded from GCS rather than Secret Manager.
 
 ## Python
 - Target Python 3.12+ (matches the Cloud Functions runtime).
 - Follow the Google Python style guide.
-- Annotate cross-module interfaces fully; omit local annotations where they can reasonably be inferred.
+- Keep type annotations lightweight: annotate cross-module interfaces with simple concrete types, and omit annotations (like `-> None` or locals) that `ty` doesn't require.
 - Before finishing changes, run:
   - `pipenv run ruff format`
   - `pipenv run ruff check`
